@@ -1,0 +1,8 @@
+name: astrbot_plugin_luma_diary
+display_name: 小夜的日记本
+desc: 按群聊与私聊保存人格日记、恢复记忆、定时写作和 SnowLuma 空间动态。
+version: v2.8.0
+author: Joy D
+support_platforms:
+  - aiocqhttp
+astrbot_version: '>=4.26.7,<5'

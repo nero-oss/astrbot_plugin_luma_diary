@@ -1,0 +1,2 @@
+# 默认轻量绘图不需要 Playwright、Node 或 Chromium。
+Pillow>=10.4,<14

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>小夜的日记本</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./themes.css"></head>
+<body>
+<header><div><small>XIAOYE · DIARY</small><h1>小夜的日记本<span>把今天，留给以后的自己。</span></h1></div><div class="header-actions"><details id="theme-picker" class="theme-picker"><summary>配色 · 主题</summary><div class="theme-menu"><strong>选一种喜欢的色调</strong><p id="theme-status" role="status">选择后自动保存</p><div id="theme-options"></div><small>只改变管理页配色，日记图片沿用阅读排版。</small></div></details><button id="maintenance-toggle" aria-expanded="false" aria-controls="maintenance-panel">数据维护与备份</button><button id="refresh">刷新</button></div></header>
+<nav class="workspace-tabs" aria-label="管理模块"><button data-view="diary" class="active">日记</button><button data-view="dynamic">每日动态</button><button data-view="people">人物记忆</button><button data-view="prompts">提示词</button></nav>
+<div id="notice" role="status" aria-live="polite">正在连接 AstrBot…</div>
+<div id="toasts" class="toast-stack" aria-live="polite" aria-relevant="additions"></div>
+<dialog id="confirmation-dialog" class="confirmation-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
+  <form method="dialog">
+    <div class="section-head"><h2 id="confirmation-title">确认操作</h2><button type="button" id="confirmation-close" aria-label="关闭确认框">×</button></div>
+    <p id="confirmation-message"></p>
+    <div class="confirmation-actions"><button id="confirmation-cancel" value="cancel" autofocus>取消</button><button id="confirmation-accept" value="confirm" class="primary">确认</button></div>
+  </form>
+</dialog>
+<section id="maintenance-panel" class="panel maintenance-panel" hidden>
+  <div class="section-head"><h2>数据维护与备份 · 全部会话</h2><button id="maintenance-refresh">刷新状态</button></div>
+  <p class="muted">日记与画像长期保留。这里只清理过期原始聊天；恢复会替换全部会话数据，并先创建恢复前备份。</p>
+  <div id="storage-stats" class="storage-stats">正在读取数据占用…</div>
+  <form id="maintenance-form" class="maintenance-form">
+    <label>原始聊天保留天数（0 表示永久保留）<input name="raw_days" type="number" min="0" max="36500" required></label>
+    <label class="switch"><input name="clean_unwritten" type="checkbox">也清理尚未写成日记的过期聊天</label>
+    <label class="switch"><input name="auto_backup" type="checkbox">每天自动备份全部日记数据</label>
+    <label>备份时间（东八区）<input name="backup_time" type="time" required></label>
+    <label>清理时间（东八区）<input name="cleanup_time" type="time" required></label>
+    <label>保留最近几份自动备份<input name="backup_keep" type="number" min="1" max="365" required></label>
+    <button type="submit" class="primary">保存维护设置</button>
+  </form>
+  <div class="maintenance-actions"><button id="backup-now" class="primary">立即备份</button><button id="cleanup-now">清理过期聊天</button><button id="compact-now">整理数据库空间</button><label class="import-label">导入备份 ZIP<input id="backup-file" type="file" accept=".zip,application/zip"></label><button id="backup-import">导入并校验</button></div>
+  <p class="muted">自动备份保留最近 N 份，清理/恢复前的安全备份保留最近 3 份，手动及导入备份由你删除。请下载备份保存到其他设备；同一磁盘内的副本不能防止磁盘损坏。备份内数据库最大支持 2 GB。</p>
+  <div id="maintenance-result" role="status"></div>
+  <div id="backup-list" class="backup-list"></div>
+</section>
+<div id="diary-view">
+<nav class="reader-navigation" aria-label="日记导航">
+  <button id="shelf-toggle" aria-expanded="true" aria-controls="diary-shelf">收起书架</button>
+  <details id="session-picker" class="session-picker">
+    <summary aria-label="选择群聊或私聊"><span id="current-session">选择会话</span><span aria-hidden="true"> ▾</span></summary>
+    <div class="session-menu"><h2>切换会话</h2><input id="session-search" aria-label="搜索会话" placeholder="搜索名称、群号或 QQ 号"><div class="tabs"><button data-kind="all" class="active">全部</button><button data-kind="group">群聊</button><button data-kind="private">私聊</button></div><div id="sessions" class="scroll"></div></div>
+  </details>
+  <div class="date-navigation"><label for="action-day">指定日期</label><input id="action-day" type="date"><button id="jump-date">查看</button><button id="write-date" title="为指定日期生成日记；已有日记时更新">写这一天</button></div>
+  <button id="write-today" class="primary" title="按东八区日期写今天的日记，已有日记时更新">写今天</button>
+  <button id="settings-toggle" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-dialog">自动化设置</button>
+</nav>
+<details id="write-progress" class="write-progress" hidden aria-label="写作与图片发送进度"><summary class="writing-summary"><span class="writing-summary-copy"><strong id="writing-summary-title">后台任务</strong><span id="writing-summary-message" role="status">点击查看详细进度</span></span><span class="writing-summary-meter"><progress id="writing-summary-bar" max="100" value="0" aria-label="当前任务阶段进度"></progress><span id="writing-summary-percent" class="writing-percent">0%</span></span><span class="writing-summary-toggle">详情 ▾</span></summary><div class="writing-expanded"><div class="section-head"><strong>写作与图片发送任务</strong><button id="writing-refresh" type="button">刷新进度</button></div><p id="writing-query" class="muted" role="status">进度由服务器保存，关闭页面后仍会继续。</p><div id="write-tasks"></div></div></details>
+<button id="shelf-scrim" class="shelf-scrim" aria-label="关闭日记书架" hidden></button>
+<main>
+  <aside id="diary-shelf" class="panel diary-shelf" aria-label="日记书架"><div class="section-head"><h2>日记书架</h2><span id="count"></span></div><input id="search" aria-label="搜索日记" placeholder="搜索日记"><div id="diaries" class="scroll"></div><button id="more" hidden>更早的日记</button></aside>
+  <section class="panel reader"><div class="section-head"><div><small id="session-title">选择一个会话</small><h2 id="title" tabindex="-1">故事，从这里开始</h2></div></div>
+    <div class="toolbar"><button id="write" hidden title="更新当前正在阅读的这篇日记">更新日记</button><button id="share-image" disabled title="将已保存日记以图片发送到所选群聊或私聊；不会重新写日记">发送图片到会话</button><button id="download" disabled>下载 TXT</button><button id="delete" class="danger" disabled>删除</button>
+      <details id="reading-picker" class="reading-picker"><summary aria-label="阅读排版设置">Aa · 排版</summary>
+        <form id="reading-form" class="reading-menu"><h3>让文字，读起来舒服一点</h3>
+          <label>正文字体<select name="font"><option value="wenkai">霞鹜文楷 · 手写书卷</option><option value="serif">宋体 · 经典阅读</option><option value="sans">黑体 · 清晰简洁</option></select></label>
+          <label>字号 <output id="reading-font-size"></output><input name="font_size" type="range" min="14" max="28" step="1"></label>
+          <label>行距 <output id="reading-line-height"></output><input name="line_height" type="range" min="1.4" max="2.8" step="0.1"></label>
+          <label>字距 <output id="reading-letter-spacing"></output><input name="letter_spacing" type="range" min="0" max="0.15" step="0.005"></label>
+          <label>段落间距 <output id="reading-paragraph-gap"></output><input name="paragraph_gap" type="range" min="0.3" max="2" step="0.1"></label>
+          <label>正文版心<select name="width"><option value="comfortable">舒适 · 适中行宽</option><option value="wide">舒展 · 铺满正文区</option><option value="narrow">专注 · 窄版阅读</option></select></label>
+          <p>即时预览，保存后所有会话通用，也用于 QQ「查看日记」图片；不修改 TXT 原文。</p><div class="reading-actions"><button id="reading-reset" type="button">恢复默认</button><button id="reading-save" type="submit" class="primary">保存排版</button></div>
+        </form>
+      </details>
+    </div>
+    <article id="body">从顶部选择群聊或私聊，即可查看它独有的日记与记忆。</article>
+    <details id="profile-wrap" hidden><summary>本日参与者的当前人物记忆 · 跨会话</summary>
+      <div class="section-head profile-caption"><p class="muted">按人物预览。点击卡片查看完整记忆，修改后自动保存。</p><button id="profile-refresh" type="button">刷新记忆</button></div>
+      <div id="profile"></div>
+    </details>
+    <nav id="diary-pagination" class="diary-pagination" aria-label="翻阅日记" hidden>
+      <button id="previous-diary" disabled><span>← 上一篇</span><small id="previous-day">没有更早的日记</small></button>
+      <button id="next-diary" disabled><span>下一篇 →</span><small id="next-day">已经是最新一篇</small></button>
+    </nav>
+  </section>
+</main>
+</div>
+<dialog id="settings-dialog" class="automation-dialog" aria-labelledby="automation-title" aria-describedby="automation-session">
+    <div class="section-head"><div><small>只管理当前会话</small><h2 id="automation-title">自动化设置</h2></div><button id="settings-close" type="button" aria-label="关闭自动化设置">×</button></div>
+    <p id="automation-session" class="automation-session"></p>
+    <div class="automation-switch"><label for="automation-search">查找会话<input id="automation-search" type="search" placeholder="搜索名称、群号或 QQ 号"></label><label for="automation-select">切换设置对象<select id="automation-select" aria-label="自动化设置会话"></select></label></div>
+    <section id="settings">
+      <p>时间均为东八区 UTC+8。这里仅管理本会话的日记写作与图片分享。</p>
+      <p id="settings-status" class="settings-status" role="status" aria-live="polite" hidden></p>
+      <form id="settings-form">
+        <label>会话备注<input name="label" maxlength="100" placeholder="给这本日记起个名字"></label>
+        <label class="switch share-switch"><input name="auto_share" type="checkbox">日记写好后自动以图片分享到当前会话</label><p class="muted">默认关闭。开启后，定时或手动生成、更新日记成功时都会分享；无新消息时不重复发送。使用「查看日记」相同的已保存阅读偏好，默认轻量绘图，无需浏览器。</p>
+        <div class="grid"><label class="switch"><input name="auto_write" type="checkbox">每天自动写日记</label><label>写作时间<input name="write_time" type="time" required></label>
+        <label>自动任务总结哪一天<select name="write_day"><option value="today">当天（适合深夜）</option><option value="yesterday">前一天（适合凌晨，覆盖全天）</option></select></label></div>
+        <label class="switch"><input name="include_in_dynamic" type="checkbox">该会话参与每日综合动态</label><p class="muted">动态在顶部“每日动态”中统一管理，不会触发本会话日记写作。人物画像仍按 UID 全局积累。</p>
+        <button type="submit" class="primary">保存当前会话设置</button>
+      </form>
+      <h3>最近任务记录</h3><p>图片分享失败不会删除已写好的日记，可在日记正文旁点「发送图片到会话」，或用「查看日记」手动发送。手动发送会重新发送整篇图片。发送中或结果待核实的图片、动态不会自动重发，请先检查 QQ 会话或空间。</p><div id="jobs"></div>
+    </section>
+</dialog>
+
+<section id="dynamic-view" class="feature-panel panel" hidden>
+  <div class="section-head"><div><small>同一机器人 · 所有参与会话</small><h2>每日综合动态</h2></div><button id="dynamic-refresh">刷新</button></div>
+  <p class="muted">只汇总所选日期，不回退旧日记，也不读取长期画像。写作和空间发布与各会话日记独立。</p>
+  <div class="feature-controls"><label>机器人账号<select id="dynamic-account"></select></label><label>素材日期<input id="dynamic-day" type="date"></label><button id="dynamic-load">查看这一天</button></div>
+  <p id="dynamic-legacy" class="feature-message" hidden>检测到旧版会话发布计划：已停止按会话发布。请在下面设置一个账号级计划并保存开启。</p>
+  <form id="dynamic-settings"><div class="grid">
+    <label class="switch"><input name="auto_publish" type="checkbox">自动生成并发布每日综合动态</label>
+    <label>起算时间（东八区）<input name="publish_time" type="time" required></label>
+    <label>发布间隔<input name="publish_every" type="number" min="1" max="525600" required></label>
+    <label>间隔单位<select name="publish_unit"><option value="minute">分钟</option><option value="hour">小时</option><option value="day">天</option></select></label>
+    <label>起算日期<input name="publish_anchor" type="date" required></label>
+    <label>自动任务汇总日期<select name="day"><option value="yesterday">前一天（覆盖全天）</option><option value="today">当天（截至任务执行时）</option></select></label>
+    <label>空间可见范围<select name="qzone_right"><option value="4">好友可见</option><option value="1">所有人可见</option><option value="64">仅自己可见</option></select></label>
+    <label>动态人格 ID<input name="persona_id" placeholder="留空使用机器人默认人格"></label>
+    <label>动态模型（账号覆盖）<select name="provider_id"><option value="">跟随插件动态模型／参考会话</option></select></label>
+    <label>模型配置参考会话<select name="context_session"></select></label>
+  </div><p class="muted">每个间隔重新汇总目标日最新聊天、生成草稿并发布。分钟/小时间隔从起算日期和时间连续计算，可跨夜；离线错过的时段不补发。选“当天”可随当天聊天更新感想。</p><button type="submit" class="primary">保存账号发布设置</button></form>
+  <details class="feature-sources"><summary>参与汇总的会话（默认全部）</summary><div id="dynamic-sessions"></div><button id="dynamic-save-sources">保存参与范围</button></details>
+  <div class="feature-draft"><div class="section-head"><h3>这一天的草稿与发布记录</h3><span id="dynamic-state"></span></div><textarea id="dynamic-draft" rows="7" maxlength="4000" placeholder="点击生成综合草稿，也可以手动编辑"></textarea>
+    <div class="maintenance-actions"><button id="dynamic-generate">生成综合草稿</button><button id="dynamic-save">保存草稿</button><button id="dynamic-publish" class="primary">发布到 QQ 空间</button></div>
+    <p id="dynamic-result" class="muted" role="status"></p><div id="dynamic-provenance" class="muted"></div><details><summary>最近发布记录</summary><div id="dynamic-deliveries" class="muted"></div></details>
+  </div>
+</section>
+<section id="people-view" class="feature-panel panel" hidden>
+  <div class="section-head"><div><small>同一 UID · 跨群聊与私聊</small><h2>人物记忆</h2></div><button id="people-refresh">刷新</button></div>
+  <p class="muted">按 UID 选择人物，查看跨会话记忆。编辑后稍停或离开输入框会自动保存。</p>
+  <div class="feature-controls"><label>机器人账号<select id="people-account"></select></label>
+    <details id="people-picker" class="session-picker"><summary><span id="people-current">选择人物 UID</span><span aria-hidden="true"> ▾</span></summary><div class="session-menu"><label for="people-search">搜索人物</label><input id="people-search" type="search" placeholder="搜索 UID、昵称或记忆"><div id="people-options" class="scroll"></div></div></details>
+    <button id="people-forget" class="danger" disabled>忘记该人物</button>
+  </div>
+  <div class="section-head"><h3 id="people-title">选择一个人物</h3><span id="people-count" class="muted"></span></div>
+  <div id="people-list"></div><button id="people-more" hidden>更多记忆</button>
+</section>
+<section id="prompts-view" class="feature-panel panel" hidden>
+  <div class="section-head"><div><small>三个任务 · 各自的表达方式</small><h2>提示词</h2></div><button id="prompts-refresh">读取已保存内容</button></div>
+  <p class="muted">所有机器人通用。支持 {{date}} 日期占位符；聊天材料由程序附加。保存后用于后续任务，不会改写已有日记、动态或画像。身份、事实依据及 JSON 格式仍由程序校验。</p>
+  <form id="prompts-form"><label>日记写作<textarea name="diary" rows="7" maxlength="12000" required></textarea></label><label>每日综合动态<textarea name="dynamic" rows="7" maxlength="12000" required></textarea></label><label>人物画像提取<textarea name="profile" rows="7" maxlength="12000" required></textarea></label>
+  <div class="maintenance-actions"><button type="submit" class="primary">保存三组提示词</button><button id="prompts-reset" type="button">恢复默认并保存</button></div></form>
+</section>
+<dialog id="person-dialog" class="automation-dialog" aria-labelledby="person-title"><div class="section-head"><div><small>人物记忆 · 自动保存</small><h2 id="person-title">人物记忆</h2></div><button id="person-close" type="button" aria-label="关闭人物记忆">×</button></div><p id="person-description" class="muted"></p><div id="person-content"></div><button id="person-more" type="button" hidden>更多记忆</button></dialog>
+<script type="module" src="./app.js"></script><script type="module" src="./globals.js"></script>
+</body></html>
